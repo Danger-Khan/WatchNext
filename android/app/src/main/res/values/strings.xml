@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">WatchNext</string>
+    <string name="title_activity_main">WatchNext</string>
+    <string name="package_name">com.yameen.watchnext</string>
+    <string name="custom_url_scheme">com.yameen.watchnext</string>
+    <string name="widget_next">Up next</string>
+    <string name="widget_coming">Coming soon</string>
+    <string name="widget_empty">Nothing yet. Open WatchNext and add titles.</string>
+</resources>

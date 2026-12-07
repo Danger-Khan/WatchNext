@@ -1,0 +1,30 @@
+{
+  "name": "watch-next",
+  "version": "1.0.0",
+  "description": "Track movies, TV and animation: coming soon, up next and watched.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc && vite build",
+    "test": "node --test tests/core.test.ts tests/widgets.test.ts",
+    "test:app": "npm run build && python tests/e2e.py",
+    "test:live": "python tests/live.py",
+    "android:apk": "npm run build && cap sync android && cd android && .\\gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "typescript": "5.9.3",
+    "vite": "8.4.1"
+  },
+  "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.1.2"
+    }
+  }
+}
