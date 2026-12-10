@@ -12,7 +12,7 @@
 | Contact email | yameenimaad@gmail.com |
 | Website | https://danger-khan.github.io/ |
 | Privacy policy | https://danger-khan.github.io/watchnext/privacy.html |
-| Release name | 1.1.0 (2) |
+| Release name | 1.1.1 (3) |
 
 Search Play for the name first: another app may already use "WatchNext".
 

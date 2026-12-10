@@ -34,6 +34,10 @@ with sync_playwright() as pw:
         try:
             pg.goto(BASE); pg.click('#no'); pg.wait_for_selector('text=Add to Home Screen'); pg.screenshot(path=str(OUT / f'web_{name}.png'))
             check(pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), f'{name}: first screen fits')
+            if name == 'iPhone':
+                asked = []; pg.on('dialog', lambda d: (asked.append(d.message), d.accept()))
+                pg.goto(BASE + '#tmdb=not-a-key'); pg.wait_for_timeout(300); check(not asked and not pg.evaluate("localStorage.getItem('wn.tmdb')"), 'a wrong setup link does nothing')
+                pg.goto(BASE + '#tmdb=' + 'a' * 32); pg.wait_for_timeout(500); check(len(asked) == 1 and pg.evaluate("localStorage.getItem('wn.tmdb')") == 'a' * 32 and '#' not in pg.url, 'a setup link asks, saves the key and leaves the address')
             pg.click('[data-act=webnote]'); check(pg.locator('text=Add to Home Screen').count() == 0, f'{name}: the notice can be hidden')
             pg.click('[data-act=own]'); pg.fill('input[name=name]', 'Typed Title'); pg.click('dialog form button'); pg.wait_for_selector('main:has-text("Typed Title")')
             pg.click('[data-act=themes]'); pg.click('[data-theme-id=space]'); pg.click('dialog .close')

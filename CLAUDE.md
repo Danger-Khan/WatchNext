@@ -1,7 +1,7 @@
 <!-- Author::ImaadUllahKhanYameen -->
 # WatchNext — context for AI assistants
 
-Movie, TV and animation / kids tracker (coming, watched, watch next). Package `com.yameen.watchnext`, version 1.1.0 (code 2). Capacitor 8 + Vite + TypeScript. Own git repo, remote `https://github.com/Danger-Khan/WatchNext` (public).
+Movie, TV and animation / kids tracker (coming, watched, watch next). Package `com.yameen.watchnext`, version 1.1.1 (code 3). Capacitor 8 + Vite + TypeScript. Own git repo, remote `https://github.com/Danger-Khan/WatchNext` (public).
 
 ## Golden rules
 
@@ -27,7 +27,7 @@ npm run android:apk
 
 ## Web version (iPhone and computers)
 
-`npm run test:web` builds `dist-web/` (installable, opens offline) and checks it. Copy it to `Danger-Khan.github.io/watchnext/app/`; the owner uploads the website. Its files are public, so it holds **no TMDB key and no Wikipedia posters** (`.env.web`); each person can type their own key in Settings. No widgets there.
+`npm run test:web` builds `dist-web/` (installable, opens offline) and checks it. Copy it to `Danger-Khan.github.io/watchnext/app/`; the owner uploads the website. Its files are public, so it holds **no TMDB key** (`.env.web`); each device gets one in Settings or from a setup link (`…/app/#tmdb=KEY`, share only with people you trust). Without a key, film posters come from Wikipedia while the page is unlisted and for testing: set `VITE_WIKI_PICTURES=off` before announcing it. No widgets there.
 
 ## Docs
 

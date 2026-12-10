@@ -63,6 +63,8 @@ with sync_playwright() as pw:
         check(p2.evaluate("document.querySelector('.card img.poster')?.naturalWidth > 1"), 'a film without a TMDB key shows its picture')
         check(p2.locator('.card img').count() == 1 and p2.locator('.card .poster.none .ico').count() == 2, 'missing and broken pictures become a drawn cover')
     p2.screenshot(path=str(OUT / '6_free_films.png'))
+    p2.click('[data-view=popular]'); p2.wait_for_selector('.card'); p2.evaluate("localStorage.clear(); localStorage.setItem('wn.online', 'yes')"); p2.click('[data-view=coming]'); p2.fill('#q', 'Incep'); p2.wait_for_selector('.card', timeout=20000); p2.wait_for_timeout(300)
+    check(p2.input_value('#q') == 'Incep' and p2.evaluate("document.activeElement.id") == 'q', 'a list that arrives does not wipe the search being typed'); p2.fill('#q', '')
     check(p2.locator('#service option').all_inner_texts() == ['Any service', 'Netflix', 'Prime Video', 'Apple TV'], 'movies: only services with a good free list')
     queries = []; p2.on('request', lambda r: 'sparql' in r.url and queries.append(urllib.parse.unquote(r.url)))
     p2.select_option('#service', 'netflix'); p2.wait_for_selector('.card', timeout=20000); check(any('Q907311' in q for q in queries) and 'Made or released by Netflix' in p2.inner_text('main'), 'movies can be listed by service')

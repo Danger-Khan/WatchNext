@@ -151,9 +151,17 @@ function browse(): string {
 function render() {
   known.clear();
   const y = window.scrollY;
+  const box = document.getElementById('q') as HTMLInputElement | null;
+  const typing = box && document.activeElement === box ? { text: box.value, at: box.selectionStart, tab: box.placeholder } : null;
   app.innerHTML = `<div class="adbar"><img src="${adBar}" alt="Advertising space under construction"></div><header><h1>WatchNext</h1><span class="tools"><button data-act="themes" aria-label="Themes">${ic('palette')}</button><button data-act="settings" aria-label="Settings">${ic('settings')}</button></span></header>
     <main>${tab === 'list' ? webNote() + myList() : browse()}</main>
     <nav>${TABS.map(([t, i, n]) => `<button data-tab="${t}" aria-current="${t === tab}">${ic(i)}${n}</button>`).join('')}</nav>`;
+  const now = document.getElementById('q') as HTMLInputElement | null;
+  if (typing && now && now.placeholder === typing.tab) { // a list that arrives must not wipe a search being typed
+    now.value = typing.text;
+    now.focus({ preventScroll: true });
+    now.setSelectionRange(typing.at, typing.at);
+  }
   window.scrollTo(0, y);
 }
 
@@ -464,7 +472,20 @@ if (Capacitor.isNativePlatform()) {
   });
 }
 
+/** A setup link (…/app/#tmdb=KEY) puts the owner's key on this device. The part after # never reaches any server. */
+function setupLink() {
+  const key = /^#tmdb=([a-f0-9]{32})$/.exec(location.hash)?.[1];
+  if (!location.hash.startsWith('#tmdb=')) return;
+  history.replaceState(null, '', location.pathname); // keep it out of the address bar and history
+  if (key && key !== api.keys.own && confirm('Use the TMDB key from this link on this device? It adds movie posters and scores.')) {
+    api.keys.set(key, api.keys.omdb);
+    if (tab !== 'list') fetchResults();
+  }
+}
+
 if (WEB) {
+  setupLink();
+  window.addEventListener('hashchange', setupLink);
   navigator.storage?.persist?.().catch(() => false); // ask the browser to keep the list
   navigator.serviceWorker?.register('./sw.js').catch(() => { /* works online without it */ });
 }
