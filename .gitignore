@@ -1,9 +1,11 @@
 node_modules/
 dist/
 dist-test/
+dist-web/
 apk/
 .env*
 !.env.test
+!.env.web
 *.jks
 key.properties
 tests/out/

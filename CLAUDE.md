@@ -25,6 +25,10 @@ npm run test:live     # real data sources
 npm run android:apk
 ```
 
+## Web version (iPhone and computers)
+
+`npm run test:web` builds `dist-web/` (installable, opens offline) and checks it. Copy it to `Danger-Khan.github.io/watchnext/app/`; the owner uploads the website. Its files are public, so it holds **no TMDB key and no Wikipedia posters** (`.env.web`); each person can type their own key in Settings. No widgets there.
+
 ## Docs
 
 `store/listing.md`, `docs/{APP_CONTENT,PUBLISHING,TEST_PLAN,SECURITY}.md`, release script `scripts/build-release.ps1`.

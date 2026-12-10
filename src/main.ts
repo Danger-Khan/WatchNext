@@ -17,6 +17,10 @@ import {
 
 type Tab = Section | 'list';
 
+/** The web version, for iPhones and computers (npm run build:web). */
+const WEB = import.meta.env.MODE === 'web';
+const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+
 // The official TMDB logo, shown once the file src/assets/tmdb-logo.svg is added.
 const TMDB_LOGO = Object.values(import.meta.glob('./assets/tmdb-logo.svg', { eager: true, query: '?url', import: 'default' }))[0] as string | undefined;
 
@@ -101,6 +105,10 @@ function row(e: Entry, sub: string, extra = ''): string {
 const block = (icon: string, title: string, rows: string[], empty: string) =>
   `<h2>${ic(icon)}${title} <em>${rows.length}</em></h2>${rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="hint">${empty}</p>`}`;
 
+const webNote = () => (!WEB || installed() || localStorage.getItem('wn.webnote') ? '' : `<div class="note"><b>${ic('globe')}Web version</b>
+    <p>On iPhone, tap <b>Share</b>, then <b>Add to Home Screen</b>, and open WatchNext from that icon. Your list then stays safe in Safari and opens without internet. It lives only in this browser, so copy a backup in Settings now and then.</p>
+    <button class="ghost" data-act="webnote">${ic('check')}Got it</button></div>`);
+
 function myList(): string {
   const today = todayKey();
   const queue = upNext(list, today);
@@ -144,7 +152,7 @@ function render() {
   known.clear();
   const y = window.scrollY;
   app.innerHTML = `<div class="adbar"><img src="${adBar}" alt="Advertising space under construction"></div><header><h1>WatchNext</h1><span class="tools"><button data-act="themes" aria-label="Themes">${ic('palette')}</button><button data-act="settings" aria-label="Settings">${ic('settings')}</button></span></header>
-    <main>${tab === 'list' ? myList() : browse()}</main>
+    <main>${tab === 'list' ? webNote() + myList() : browse()}</main>
     <nav>${TABS.map(([t, i, n]) => `<button data-tab="${t}" aria-current="${t === tab}">${ic(i)}${n}</button>`).join('')}</nav>`;
   window.scrollTo(0, y);
 }
@@ -424,6 +432,7 @@ app.addEventListener('click', (event) => {
   else if (how && key) { save(move(list, key, how === 'top' ? 'top' : (Number(how) as -1 | 1), todayKey())); render(); }
   else if (act === 'settings') openSettings();
   else if (act === 'themes') openThemes();
+  else if (act === 'webnote') { localStorage.setItem('wn.webnote', '1'); render(); }
   else if (act === 'own') openOwn();
   else if (act === 'clear') { query = ''; fetchResults(); }
   else if (act === 'more') fetchResults(true);
@@ -455,6 +464,10 @@ if (Capacitor.isNativePlatform()) {
   });
 }
 
+if (WEB) {
+  navigator.storage?.persist?.().catch(() => false); // ask the browser to keep the list
+  navigator.serviceWorker?.register('./sw.js').catch(() => { /* works online without it */ });
+}
 applyTheme();
 render();
 updateWidgets(list);
