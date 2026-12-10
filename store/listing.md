@@ -12,7 +12,7 @@
 | Contact email | yameenimaad@gmail.com |
 | Website | https://danger-khan.github.io/ |
 | Privacy policy | https://danger-khan.github.io/watchnext/privacy.html |
-| Release name | 1.0.0 (1) |
+| Release name | 1.1.0 (2) |
 
 Search Play for the name first: another app may already use "WatchNext".
 
@@ -45,7 +45,8 @@ Your list
 - Countdowns to releases and new episodes
 - Your own rating and note for each title
 - Add a title by hand
-- Four game-style themes
+- See where a title streams, and browse by service
+- 13 game-style themes
 - Home screen widgets: Up next and Coming soon
 - Copy a backup of your list
 

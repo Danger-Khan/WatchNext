@@ -19,7 +19,7 @@ Suggested answers. Read each question as Google words it; you are responsible fo
 | Question | Suggested answer | Why |
 | --- | --- | --- |
 | Collects or shares data? | Yes | Searches leave the device |
-| Data type | App activity → In-app search history | Search words and titles opened go to TVmaze, AniList, Wikidata or TMDB (and OMDb) |
+| Data type | App activity → In-app search history | Search words and titles opened go to TVmaze, AniList, Wikidata, Wikipedia or TMDB (and OMDb) |
 | Collected | Yes | Sent off the device |
 | Shared | Yes | These services are separate organisations |
 | Processed ephemerally | No | You cannot promise how long they keep it |

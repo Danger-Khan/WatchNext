@@ -12,7 +12,7 @@ export interface Title {
   id: number; // TMDB id, 0 for titles typed by hand
   name: string;
   date: string; // YYYY-MM-DD release or first air date, '' if unknown
-  poster: string; // TMDB path or ''
+  poster: string; // TMDB path, a full address on a known server, or ''
   overview: string;
   genres: number[];
   score: number; // audience score 0-10, 0 if none
@@ -35,9 +35,10 @@ export const KIDS = 10762;
 const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const text = (s: unknown, max = 2000) => (typeof s === 'string' ? s.slice(0, max) : '');
 const num = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
-/** Pictures are accepted only from the three known picture servers. */
-export const posterPath = (s: unknown) => (typeof s === 'string'
-  && /^(\/[A-Za-z0-9_-]+|https:\/\/(static\.tvmaze\.com|s4\.anilist\.co)(\/[A-Za-z0-9_-]+)+)\.(jpg|jpeg|png)$/.test(s) ? s : '');
+/** Pictures are accepted only from the four known picture servers. */
+const PICTURE = /^(\/[A-Za-z0-9_-]+|https:\/\/(static\.tvmaze\.com|s4\.anilist\.co)(\/[A-Za-z0-9_-]+)+)\.(jpg|jpeg|png)$/;
+const WIKI_PICTURE = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/(en|commons)(\/[\w.,%()!~+-]+)+\.(jpe?g|png|webp)$/i;
+export const posterPath = (s: unknown) => (typeof s === 'string' && s.length < 600 && (PICTURE.test(s) || WIKI_PICTURE.test(s)) ? s : '');
 
 export const posterUrl = (poster: string) => (poster.startsWith('/') ? `https://image.tmdb.org/t/p/w342${poster}` : poster);
 

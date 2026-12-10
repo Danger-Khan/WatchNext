@@ -1,6 +1,6 @@
 {
   "name": "watch-next",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Track movies, TV and animation: coming soon, up next and watched.",
   "private": true,
   "type": "module",

@@ -8,6 +8,8 @@ import { THEMES, applyTheme, currentTheme } from './themes.ts';
 import { pinWidget, updateWidgets, widgetsAvailable } from './widgets.ts';
 import adBar from './assets/under-construction.png';
 import { PRIVACY, TERMS } from './legal.ts';
+import { ic } from './icons.ts';
+import { servicesFor } from './services.ts';
 import {
   type Entry, type Kind, type Section, type Status, type Title, type View,
   SITE, coming, countdown, fromBackup, links, move, posterUrl, patch, setStatus, toBackup, todayKey, upNext, watched, watching,
@@ -18,7 +20,7 @@ type Tab = Section | 'list';
 // The official TMDB logo, shown once the file src/assets/tmdb-logo.svg is added.
 const TMDB_LOGO = Object.values(import.meta.glob('./assets/tmdb-logo.svg', { eager: true, query: '?url', import: 'default' }))[0] as string | undefined;
 
-const TABS: [Tab, string, string][] = [['movie', '🎬', 'Movies'], ['tv', '📺', 'TV'], ['anim', '🧸', 'Animation & Kids'], ['list', '★', 'My list']];
+const TABS: [Tab, string, string][] = [['movie', 'clapperboard', 'Movies'], ['tv', 'tv', 'TV'], ['anim', 'toy-brick', 'Animation & Kids'], ['list', 'star', 'My list']];
 const STATUS: [Status, string][] = [['want', 'Want to watch'], ['watching', 'Watching'], ['watched', 'Watched']];
 
 const app = document.getElementById('app')!;
@@ -40,6 +42,8 @@ let tab: Tab = 'list';
 let view: View = 'coming';
 let animKind: Kind = 'movie';
 let kidsOnly = localStorage.getItem('wn.kids') !== 'off';
+let serviceId = '';
+let country = '';
 let query = '';
 let results: Title[] = [];
 let page = 1;
@@ -58,10 +62,17 @@ function save(next: Entry[]) {
   }
 }
 
+/** A drawn cover for titles without a picture, in the colours of the theme. */
+const cover = (name: string, kind: string, cls: string) => `<span class="poster none ${cls}">${ic(kind === 'tv' ? 'tv' : 'film')}<i>${esc(name)}</i></span>`;
 const poster = (t: Title, cls = '') =>
   t.poster && api.online.allowed
-    ? `<img class="poster ${cls}" src="${esc(posterUrl(t.poster))}" alt="" loading="lazy">`
-    : `<span class="poster none ${cls}">${esc(t.name.slice(0, 1))}</span>`;
+    ? `<img class="poster ${cls}" src="${esc(posterUrl(t.poster))}" alt="" loading="lazy" data-name="${esc(t.name)}" data-kind-of="${t.kind}" data-cls="${cls}">`
+    : cover(t.name, t.kind, cls);
+// A picture that cannot be loaded becomes a drawn cover instead of an empty box.
+document.addEventListener('error', (e) => {
+  const img = e.target as HTMLElement;
+  if (img instanceof HTMLImageElement && img.dataset.name) img.outerHTML = cover(img.dataset.name, img.dataset.kindOf!, img.dataset.cls!);
+}, true);
 
 const dateText = (d: string) =>
   d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Date not set';
@@ -87,49 +98,54 @@ function row(e: Entry, sub: string, extra = ''): string {
   return `<li class="row"><button class="open" data-open="${e.key}">${poster(e, 'small')}<span><b>${esc(e.name)}</b><small>${esc(sub)}</small></span></button>${extra}</li>`;
 }
 
-const block = (title: string, rows: string[], empty: string) =>
-  `<h2>${title} <em>${rows.length}</em></h2>${rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="hint">${empty}</p>`}`;
+const block = (icon: string, title: string, rows: string[], empty: string) =>
+  `<h2>${ic(icon)}${title} <em>${rows.length}</em></h2>${rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="hint">${empty}</p>`}`;
 
 function myList(): string {
   const today = todayKey();
   const queue = upNext(list, today);
   const arrows = (e: Entry, i: number) => `<span class="moves">${
-    i ? `<button data-move="top" data-key="${e.key}" aria-label="Watch first">⤒</button><button data-move="-1" data-key="${e.key}" aria-label="Move up">▲</button>` : ''
-  }${i < queue.length - 1 ? `<button data-move="1" data-key="${e.key}" aria-label="Move down">▼</button>` : ''}</span>`;
-  return `${block('Up next', queue.map((e, i) => row(e, `${i + 1}. ${kindName(e.kind)}`, arrows(e, i))), 'Mark a title "Want to watch" and it appears here.')}
-    ${block('Watching now', watching(list).map((e) => row(e, e.nextDate && e.nextDate >= today ? `${e.nextLabel} · ${countdown(e.nextDate, today)}` : kindName(e.kind))), 'Nothing in progress.')}
-    ${block('Coming', coming(list, today).map((c) => row(c.entry, `${c.label} · ${dateText(c.date)} · ${countdown(c.date, today)}`)), 'Save an unreleased title to count down to it.')}
-    ${block('Watched', watched(list).map((e) => row(e, [e.watchedOn ? dateText(e.watchedOn) : '', e.myRating ? `my rating ${e.myRating}/10` : ''].filter(Boolean).join(' · '))), 'Nothing marked as watched yet.')}
-    <button class="wide ghost" data-act="own">Add a title by hand</button>`;
+    i ? `<button data-move="top" data-key="${e.key}" aria-label="Watch first">${ic('chevrons-up')}</button><button data-move="-1" data-key="${e.key}" aria-label="Move up">${ic('chevron-up')}</button>` : ''
+  }${i < queue.length - 1 ? `<button data-move="1" data-key="${e.key}" aria-label="Move down">${ic('chevron-down')}</button>` : ''}</span>`;
+  return `${block('list-video', 'Up next', queue.map((e, i) => row(e, `${i + 1}. ${kindName(e.kind)}`, arrows(e, i))), 'Mark a title "Want to watch" and it appears here.')}
+    ${block('play', 'Watching now', watching(list).map((e) => row(e, e.nextDate && e.nextDate >= today ? `${e.nextLabel} · ${countdown(e.nextDate, today)}` : kindName(e.kind))), 'Nothing in progress.')}
+    ${block('calendar-clock', 'Coming', coming(list, today).map((c) => row(c.entry, `${c.label} · ${dateText(c.date)} · ${countdown(c.date, today)}`)), 'Save an unreleased title to count down to it.')}
+    ${block('check', 'Watched', watched(list).map((e) => row(e, [e.watchedOn ? dateText(e.watchedOn) : '', e.myRating ? `my rating ${e.myRating}/10` : ''].filter(Boolean).join(' · '))), 'Nothing marked as watched yet.')}
+    <button class="wide ghost" data-act="own">${ic('plus')}Add a title by hand</button>`;
 }
 
+const CHIP: Record<string, string> = { coming: 'calendar-clock', popular: 'flame', top: 'trophy', movie: 'film', tv: 'tv', want: 'bookmark', watching: 'play', watched: 'check' };
 const chips = (items: [string, string][], active: string, attr: string) =>
-  `<div class="chips">${items.map(([v, n]) => `<button ${attr}="${v}" aria-pressed="${v === active}">${n}</button>`).join('')}</div>`;
+  `<div class="chips">${items.map(([v, n]) => `<button ${attr}="${v}" aria-pressed="${v === active}">${ic(CHIP[v] ?? '')}${n}</button>`).join('')}</div>`;
 
 /** Wikidata has no ratings, so key-free movies have no "Top rated". */
 const views = (): [string, string][] => (!api.keys.tmdb && tab === 'movie'
-  ? [['coming', 'Coming soon'], ['popular', 'Recently out']]
+  ? [['coming', 'Coming soon'], ['popular', service() ? 'Popular' : 'Recently out']]
   : [['coming', 'Coming soon'], ['popular', 'Popular'], ['top', 'Top rated']]);
+
+const service = () => (tab === 'list' ? undefined : servicesFor(tab, !!api.keys.tmdb).find((s) => s.id === serviceId));
 
 function browse(): string {
   const anim = tab === 'anim';
   return `${anim ? `${chips([['movie', 'Movies'], ['tv', 'Shows']], animKind, 'data-kind')}
       <label class="switch"><input type="checkbox" id="kids" ${kidsOnly ? 'checked' : ''}> Kids only</label>
       <p class="hint">${kidsOnly ? `${api.keys.tmdb ? 'Movies rated up to PG in the US, and shows listed as Kids.' : 'Anime tagged Kids on AniList.'} This is a filter, not a parental control.` : 'All animation, including titles made for adults.'}</p>` : ''}
-    ${anim && kidsOnly ? '' : `<form id="find"><input id="q" type="search" placeholder="Search ${anim ? 'animation' : tab === 'tv' ? 'shows' : 'movies'}" value="${esc(query)}"><button>Search</button></form>`}
-    ${query ? `<p class="hint">Results for "${esc(query)}" <button class="link" data-act="clear">Clear</button></p>` : chips(views(), view, 'data-view')}
-    <p class="hint">Data from ${api.sourceName(tab as Section)}${!api.keys.tmdb && tab === 'movie' ? ' (no posters or scores without a TMDB key)' : ''}</p>
+    ${anim && kidsOnly ? '' : `<form id="find"><input id="q" type="search" placeholder="Search ${anim ? 'animation' : tab === 'tv' ? 'shows' : 'movies'}" value="${esc(query)}"><button>${ic('search')}Search</button></form>`}
+    ${query ? `<p class="hint">Results for "${esc(query)}" <button class="link" data-act="clear">${ic('x')}Clear</button></p>` : chips(views(), view, 'data-view')}
+    ${query ? '' : `<label class="fld pick"><span>${ic('monitor-play')}Streaming service</span><select id="service"><option value="">Any service</option>${servicesFor(tab as Section, !!api.keys.tmdb).map((s) => `<option value="${s.id}" ${s.id === service()?.id ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label>`}
+    ${service() && !query ? `<p class="hint">${anim || api.keys.tmdb ? `Listed for ${service()!.name}${country ? ` in ${new Intl.DisplayNames(['en'], { type: 'region' }).of(country)}` : ''}. What you can watch differs by country.${country ? ' Availability by JustWatch.' : ''}` : `Made or released by ${service()!.name}. It may carry many more.`}</p>` : ''}
+    <p class="hint">Data from ${api.sourceName(tab as Section)}${!api.keys.tmdb && tab === 'movie' ? (api.WIKI_PICTURES ? ', pictures from Wikipedia. A TMDB key adds scores and more posters.' : '. A TMDB key adds posters and scores.') : ''}</p>
     ${message ? `<p class="note">${esc(message)}</p>` : ''}
     <div class="grid">${results.map(card).join('')}</div>
-    ${hasMore ? '<button class="wide ghost" data-act="more">Show more</button>' : ''}`;
+    ${hasMore ? `<button class="wide ghost" data-act="more">${ic('arrow-down')}Show more</button>` : ''}`;
 }
 
 function render() {
   known.clear();
   const y = window.scrollY;
-  app.innerHTML = `<div class="adbar"><img src="${adBar}" alt="Advertising space under construction"></div><header><h1>WatchNext</h1><button data-act="settings" aria-label="Settings">⚙</button></header>
+  app.innerHTML = `<div class="adbar"><img src="${adBar}" alt="Advertising space under construction"></div><header><h1>WatchNext</h1><span class="tools"><button data-act="themes" aria-label="Themes">${ic('palette')}</button><button data-act="settings" aria-label="Settings">${ic('settings')}</button></span></header>
     <main>${tab === 'list' ? myList() : browse()}</main>
-    <nav>${TABS.map(([t, i, n]) => `<button data-tab="${t}" aria-current="${t === tab}"><span>${i}</span>${n}</button>`).join('')}</nav>`;
+    <nav>${TABS.map(([t, i, n]) => `<button data-tab="${t}" aria-current="${t === tab}">${ic(i)}${n}</button>`).join('')}</nav>`;
   window.scrollTo(0, y);
 }
 
@@ -145,13 +161,14 @@ async function fetchResults(more = false) {
     const kind: Kind = tab === 'anim' ? animKind : tab;
     const answer = query
       ? { titles: await api.search(tab, kind, query), more: false }
-      : await api.browse(tab, views().some(([v]) => v === view) ? view : 'popular', kind, kidsOnly, wanted);
+      : await api.browse(tab, views().some(([v]) => v === view) ? view : 'popular', kind, kidsOnly, wanted, service());
     const found = answer.titles;
+    if (mine === request) country = ('country' in answer && answer.country) || '';
     if (mine !== request) return;
     page = wanted;
     results = more ? [...results, ...found.filter((t) => !results.some((r) => r.key === t.key))] : found;
     hasMore = answer.more;
-    message = results.length ? '' : 'Nothing found.';
+    message = results.length ? '' : service() && !query ? `Nothing listed for ${service()!.name} here. Try Popular, or another service.` : 'Nothing found.';
   } catch (e) {
     if (mine !== request) return;
     message = (e as Error).message;
@@ -164,7 +181,7 @@ async function fetchResults(more = false) {
 function sheet(html: string): HTMLDialogElement {
   closeSheet();
   const d = document.createElement('dialog');
-  d.innerHTML = `<button class="close" aria-label="Close">×</button>${html}`;
+  d.innerHTML = `<button class="close" aria-label="Close">${ic('x')}</button>${html}`;
   document.body.appendChild(d);
   d.addEventListener('close', () => { d.remove(); render(); });
   d.querySelector('.close')!.addEventListener('click', () => d.close());
@@ -194,14 +211,18 @@ function openTitle(title: Title) {
         <span><b>${extra.imdb || '–'}</b>IMDb</span><span><b>${extra.rt || '–'}</b>Rotten Tomatoes</span>
         <span><b>${current.score || '–'}</b>Audience</span><span><b>${mine?.myRating ?? '–'}</b>Mine</span></div>
       ${!api.keys.omdb && current.id ? '<p class="hint">Add an OMDb key in Settings to see IMDb and Rotten Tomatoes scores.</p>' : ''}
-      <div class="chips">${STATUS.map(([s, n]) => `<button data-status="${s}" aria-pressed="${mine?.status === s}">${n}</button>`).join('')}</div>
-      ${mine ? `<label class="fld">My rating<select id="rate"><option value="">Not rated</option>${Array.from({ length: 10 }, (_, i) => `<option ${mine.myRating === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
-        <label class="fld">My note<textarea id="note" maxlength="1000">${esc(mine.note ?? '')}</textarea></label>
-        <button class="wide ghost" id="remove">Remove from my list</button>` : ''}
+      <div class="chips">${STATUS.map(([s, n]) => `<button data-status="${s}" aria-pressed="${mine?.status === s}">${ic(CHIP[s]!)}${n}</button>`).join('')}</div>
+      ${mine ? `<label class="fld"><span>${ic('star')}My rating</span><select id="rate"><option value="">Not rated</option>${Array.from({ length: 10 }, (_, i) => `<option ${mine.myRating === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+        <label class="fld"><span>${ic('message-square')}My note</span><textarea id="note" maxlength="1000">${esc(mine.note ?? '')}</textarea></label>
+        <button class="wide ghost" id="remove">${ic('trash-2')}Remove from my list</button>` : ''}
       ${info?.nextDate ? `<p class="note">${esc(info.nextLabel)}: ${esc(dateText(info.nextDate))} ${countdown(info.nextDate, today)}</p>` : ''}
       <p>${esc(current.overview || 'No description.')}</p>
       ${info?.cast.length ? `<p class="hint">Cast: ${esc(info.cast.join(', '))}</p>` : ''}
-      ${tab === 'anim' && kidsOnly ? '' : `<p class="hint">Open on:</p><div class="chips">${links(current, info?.imdbId ?? '').map(([n, u]) => `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${n} ↗</a>`).join('')}</div>`}
+      ${info ? `<h3>${ic('monitor-play')}Where to watch</h3>
+        ${info.watch.length ? `<div class="chips">${info.watch.map((w) => (w.url && !(tab === 'anim' && kidsOnly) ? `<a class="chip" href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${ic('play')}${esc(w.name)}</a>` : `<span class="chip">${ic('tv')}${esc(w.name)}</span>`)).join('')}</div>
+        <p class="hint">May differ by country and can change.${/^(movie|tv):/.test(current.key) ? ' Availability by JustWatch.' : ''}</p>` : '<p class="hint">Not listed.</p>'}
+        ${tab === 'anim' && kidsOnly ? '' : `<a class="chip" href="https://www.justwatch.com/us/search?q=${encodeURIComponent(current.name)}" target="_blank" rel="noopener noreferrer">${ic('search')}Look it up on JustWatch</a>`}` : ''}
+      ${tab === 'anim' && kidsOnly ? '' : `<p class="hint">Open on:</p><div class="chips">${links(current, info?.imdbId ?? '').map(([n, u]) => `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic('external-link')}${n}</a>`).join('')}</div>`}
       ${problem ? `<p class="hint">${esc(problem)}</p>` : ''}`;
     body.querySelectorAll<HTMLElement>('[data-status]').forEach((b) => b.addEventListener('click', () => {
       save(setStatus(list, current, b.dataset.status as Status, today));
@@ -224,7 +245,7 @@ function openTitle(title: Title) {
   if (!title.id) return;
   api.details(title).then(async (found) => {
     info = found;
-    current = found.title;
+    current = { ...found.title, poster: found.title.poster || title.poster };
     problem = '';
     if (list.some((e) => e.key === current.key)) {
       save(patch(list, current.key, { ...current, nextDate: found.nextDate, nextLabel: found.nextLabel, checked: Date.now() }));
@@ -239,12 +260,12 @@ function openTitle(title: Title) {
 }
 
 function openOwn() {
-  const d = sheet(`<h2>Add a title by hand</h2><form>
-    <label class="fld">Name<input name="name" required maxlength="200"></label>
-    <label class="fld">Type<select name="kind"><option value="movie">Movie</option><option value="tv">TV show</option></select></label>
-    <label class="fld">Release date (optional)<input type="date" name="date"></label>
-    <label class="fld">List<select name="status">${STATUS.map(([s, n]) => `<option value="${s}">${n}</option>`).join('')}</select></label>
-    <button class="wide">Add</button></form>`);
+  const d = sheet(`<h2>${ic('pencil')}Add a title by hand</h2><form>
+    <label class="fld"><span>${ic('pencil')}Name</span><input name="name" required maxlength="200"></label>
+    <label class="fld"><span>${ic('film')}Type</span><select name="kind"><option value="movie">Movie</option><option value="tv">TV show</option></select></label>
+    <label class="fld"><span>${ic('calendar')}Release date (optional)</span><input type="date" name="date"></label>
+    <label class="fld"><span>${ic('list-video')}List</span><select name="status">${STATUS.map(([s, n]) => `<option value="${s}">${n}</option>`).join('')}</select></label>
+    <button class="wide">${ic('plus')}Add</button></form>`);
   d.querySelector('form')!.addEventListener('submit', (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
@@ -261,13 +282,13 @@ function openOwn() {
 
 // Asked on first open, and again if closed without an answer.
 function openConsent() {
-  const d = sheet(`<h2>Allow online access?</h2>
-    <p>To show movies and shows, WatchNext sends your searches and the titles you open to online databases: TVmaze, AniList and Wikidata, or TMDB when it has a key, and OMDb if you add its key. Pictures load from them.</p>
+  const d = sheet(`<h2>${ic('globe')}Allow online access?</h2>
+    <p>To show movies and shows, WatchNext sends your searches and the titles you open to online databases: TVmaze, AniList, Wikidata and Wikipedia, or TMDB when it has a key, and OMDb if you add its key. Pictures load from them.</p>
     <p class="hint">Your ratings and notes stay on this device. No account, ads or tracking. By continuing you accept the terms of use.</p>
-    <details><summary>Privacy policy</summary>${PRIVACY}</details>
-    <details><summary>Terms of use</summary>${TERMS}</details>
-    <button class="wide" id="yes">Allow and continue</button>
-    <button class="wide ghost" id="no">Not now (use my list offline)</button>`);
+    <details><summary>${ic('shield-check')}Privacy policy</summary>${PRIVACY}</details>
+    <details><summary>${ic('scroll-text')}Terms of use</summary>${TERMS}</details>
+    <button class="wide" id="yes">${ic('check')}Allow and continue</button>
+    <button class="wide ghost" id="no">${ic('x')}Not now (use my list offline)</button>`);
   const answer = (yes: boolean) => {
     api.online.set(yes);
     d.close();
@@ -278,33 +299,43 @@ function openConsent() {
   d.querySelector('#no')!.addEventListener('click', () => answer(false));
 }
 
+function openThemes() {
+  const d = sheet(`<h2>${ic('palette')}Themes <em>${THEMES.length}</em></h2>
+    <div class="themes">${THEMES.map((t) => `<button data-theme-id="${t.id}" aria-pressed="${t.id === currentTheme().id}" style="background:${t.card};color:${t.ink};border-color:${t.accent}"><i style="background:linear-gradient(90deg,${t.accent},${t.second})"></i><b>${ic(t.icon)}${t.name}</b><small style="color:${t.muted}">${t.about}</small></button>`).join('')}</div>`);
+  d.querySelectorAll<HTMLElement>('[data-theme-id]').forEach((b) => b.addEventListener('click', () => {
+    applyTheme(b.dataset.themeId);
+    d.querySelectorAll('[data-theme-id]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    updateWidgets(list);
+  }));
+  d.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+}
+
 function openSettings() {
-  const d = sheet(`<h2>Settings</h2>
-    <label class="switch"><input type="checkbox" id="online" ${api.online.allowed ? 'checked' : ''}> Online access</label>
+  const d = sheet(`<h2>${ic('settings')}Settings</h2>
+    <label class="switch"><input type="checkbox" id="online" ${api.online.allowed ? 'checked' : ''}> ${ic('globe')}Online access</label>
+    <button class="wide ghost" id="themes">${ic('palette')}Themes: ${currentTheme().name}</button>
     <form>
-    <label class="fld">TMDB key (optional)<input name="tmdb" type="password" value="${esc(api.keys.own)}" autocomplete="off"></label>
-    <p class="hint">${api.keys.builtIn ? 'The app already has a key. Add your own only if you want to.' : 'Adds movie posters, scores and more. Free account at themoviedb.org, then Settings → API.'}</p>
-    <label class="fld">OMDb key (optional, for IMDb and Rotten Tomatoes scores)<input name="omdb" type="password" value="${esc(api.keys.omdb)}" autocomplete="off"></label>
+    <label class="fld"><span>${ic('key-round')}TMDB key (optional)</span><input name="tmdb" type="password" value="${esc(api.keys.own)}" autocomplete="off"></label>
+    <p class="hint">${api.keys.builtIn ? 'The app already has a key. Add your own only if you want to.' : 'Adds more movie posters, scores and more. Free account at themoviedb.org, then Settings → API.'}</p>
+    <label class="fld"><span>${ic('key-round')}OMDb key (optional, for IMDb and Rotten Tomatoes scores)</span><input name="omdb" type="password" value="${esc(api.keys.omdb)}" autocomplete="off"></label>
     <p class="hint">Free key at omdbapi.com/apikey.aspx.</p>
-    <button class="wide">Save keys</button></form>
-    <h3>Theme</h3>
-    <div class="themes">${THEMES.map((t) => `<button data-theme-id="${t.id}" aria-pressed="${t.id === currentTheme().id}" style="background:${t.card};color:${t.ink};border-color:${t.accent}"><i style="background:linear-gradient(90deg,${t.accent},${t.second})"></i><b>${t.name}</b><small style="color:${t.muted}">${t.about}</small></button>`).join('')}</div>
-    ${widgetsAvailable() ? `<h3>Home screen widgets</h3>
-    <button class="wide ghost" data-pin="next">Add "Up next" widget</button>
-    <button class="wide ghost" data-pin="coming">Add "Coming soon" widget</button>
+    <button class="wide">${ic('check')}Save keys</button></form>
+    ${widgetsAvailable() ? `<h3>${ic('layout-grid')}Home screen widgets</h3>
+    <button class="wide ghost" data-pin="next">${ic('list-video')}Add "Up next" widget</button>
+    <button class="wide ghost" data-pin="coming">${ic('calendar-clock')}Add "Coming soon" widget</button>
     <p class="hint" id="pinNote">Widgets show your titles on the home screen, where others can see them. They never show ads.</p>` : ''}
-    <h3>My list backup</h3>
+    <h3>${ic('copy')}My list backup</h3>
     <textarea id="backup" rows="4" placeholder="Paste a backup here to restore it"></textarea>
-    <button class="wide ghost" id="copy">Show and copy my backup</button>
-    <button class="wide ghost" id="restore">Restore from the box</button>
-    <h3>About</h3>
-    <details><summary>Privacy policy</summary>${PRIVACY}</details>
-    <details><summary>Terms of use</summary>${TERMS}</details>
-    <p class="hint">Your list stays on this device. Searches and the titles you open are sent to TMDB and, if you add its key, OMDb. No account, ads or tracking.</p>
+    <button class="wide ghost" id="copy">${ic('copy')}Show and copy my backup</button>
+    <button class="wide ghost" id="restore">${ic('rotate-ccw')}Restore from the box</button>
+    <h3>${ic('info')}About</h3>
+    <details><summary>${ic('shield-check')}Privacy policy</summary>${PRIVACY}</details>
+    <details><summary>${ic('scroll-text')}Terms of use</summary>${TERMS}</details>
+    <p class="hint">Your list stays on this device. Searches and the titles you open are sent to the databases below and, if you add its key, OMDb. No account, ads or tracking.</p>
     <p class="hint">On the web: <a href="${SITE}/privacy.html" target="_blank" rel="noopener">privacy policy</a> · <a href="${SITE}/terms.html" target="_blank" rel="noopener">terms of use</a></p>
     ${TMDB_LOGO ? `<img class="tmdb" src="${TMDB_LOGO}" alt="TMDB">` : ''}
-    <p class="hint">TV data from TVmaze.com (CC BY-SA). Animation data from AniList. Film data from Wikidata (CC0). Scores from OMDb (CC BY-NC 4.0).</p>
-    <p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Not affiliated with IMDb or Rotten Tomatoes.</p>`);
+    <p class="hint">TV data from TVmaze.com (CC BY-SA). Animation data from AniList. Film data from Wikidata (CC0). Film pictures from Wikipedia belong to their owners and only identify the film. Scores from OMDb (CC BY-NC 4.0).</p>
+    <p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Not affiliated with IMDb, Rotten Tomatoes, JustWatch or any streaming service. Their names only say where a title can be watched.</p>`);
   d.querySelector('form')!.addEventListener('submit', (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
@@ -312,15 +343,11 @@ function openSettings() {
     d.close();
     fetchResults();
   });
+  d.querySelector('#themes')!.addEventListener('click', openThemes);
   d.querySelector<HTMLInputElement>('#online')!.addEventListener('change', (e) => {
     api.online.set((e.target as HTMLInputElement).checked);
     if (tab !== 'list') { results = []; fetchResults(); }
   });
-  d.querySelectorAll<HTMLElement>('[data-theme-id]').forEach((b) => b.addEventListener('click', () => {
-    applyTheme(b.dataset.themeId);
-    d.querySelectorAll('[data-theme-id]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    updateWidgets(list);
-  }));
   d.querySelectorAll<HTMLElement>('[data-pin]').forEach((b) => b.addEventListener('click', async () => {
     updateWidgets(list);
     const asked = await pinWidget(b.dataset.pin as 'next' | 'coming').then((r) => r.asked, () => false);
@@ -355,12 +382,12 @@ async function refresh() {
   if (!api.online.allowed) return;
   const today = todayKey();
   const stale = list.filter((e) => e.id && (api.keys.tmdb || !/^(movie|tv):/.test(e.key)) && Date.now() - (e.checked ?? 0) > 12 * 3600e3
-    && (e.kind === 'tv' || (e.status !== 'watched' && !(e.date && e.date < today))));
+    && (e.kind === 'tv' || !e.poster || (e.status !== 'watched' && !(e.date && e.date < today))));
   let changed = false;
   for (const e of stale.slice(0, 40)) {
     try {
       const d = await api.details(e);
-      save(patch(list, e.key, { date: d.title.date, nextDate: d.nextDate, nextLabel: d.nextLabel, checked: Date.now() }));
+      save(patch(list, e.key, { date: d.title.date || e.date, poster: d.title.poster || e.poster, nextDate: d.nextDate, nextLabel: d.nextLabel, checked: Date.now() }));
       changed = true;
     } catch {
       break; // offline or bad key: try next time
@@ -396,6 +423,7 @@ app.addEventListener('click', (event) => {
   else if (open) { const t = known.get(open); if (t) openTitle(t); }
   else if (how && key) { save(move(list, key, how === 'top' ? 'top' : (Number(how) as -1 | 1), todayKey())); render(); }
   else if (act === 'settings') openSettings();
+  else if (act === 'themes') openThemes();
   else if (act === 'own') openOwn();
   else if (act === 'clear') { query = ''; fetchResults(); }
   else if (act === 'more') fetchResults(true);
@@ -407,6 +435,11 @@ app.addEventListener('submit', (e) => {
 });
 app.addEventListener('change', (e) => {
   const t = e.target as HTMLInputElement;
+  if (t.id === 'service') {
+    serviceId = t.value;
+    if (serviceId && view === 'coming' && tab === 'movie') view = 'popular'; // few films are announced by service
+    return void fetchResults();
+  }
   if (t.id !== 'kids') return;
   kidsOnly = t.checked;
   localStorage.setItem('wn.kids', kidsOnly ? 'on' : 'off');

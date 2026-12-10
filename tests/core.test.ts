@@ -5,7 +5,9 @@ import {
   type Title, coming, countdown, discoverQuery, fromBackup, links, move, parseList, parseOmdb, setStatus, toBackup, upNext, watched,
 posterPath,
 } from '../src/core.ts';
-import { anilistQuery, anilistTitle, tvmazeSchedule, tvmazeShow, wikidataFilms, wikidataSearch } from '../src/sources.ts';
+import { anilistQuery, anilistTitle, tvmazeSchedule, tvmazeShow, anilistWatch, showNumbers, tvmazeOwn, tvmazeWatch, wikidataService, wikiPages, wikiPictures, wikidataFilms, wikidataSearch } from '../src/sources.ts';
+import { THEMES } from '../src/themes.ts';
+import { SERVICES, region, servicesFor, watchLink } from '../src/services.ts';
 
 const today = '2026-12-07';
 const title = (key: string, date = '2020-01-01'): Title =>
@@ -94,4 +96,41 @@ test('backup round trip refuses junk', () => {
   assert.throws(() => fromBackup('{"app":"x"}'));
   const messy = { app: 'watchnext', v: 1, entries: [{ key: '"><img>', kind: 'movie', status: 'want', name: 'x' }, list[0], list[0]] };
   assert.equal(fromBackup(JSON.stringify(messy)).length, 1);
+});
+
+test('film pictures: from the right page, upright, and only from Wikimedia', () => {
+  const pages = wikiPages({ entities: { Q1: { sitelinks: { enwiki: { title: 'A (film)' } } }, Q2: { sitelinks: { enwiki: { title: 'B' } } }, Q3: { sitelinks: {} }, '-1': {} } });
+  assert.deepEqual([...pages], [['A (film)', 'wd:Q1'], ['B', 'wd:Q2']]);
+  const at = 'https://upload.wikimedia.org/wikipedia/en/2/2e/A_%282010%29_poster.jpg';
+  const page = (title: string, source: string, width = 220, height = 326) => ({ title, thumbnail: { source, width, height } });
+  const read = (...p: object[]) => [...wikiPictures({ query: { pages: p } }, pages)];
+  assert.deepEqual(read(page('A (film)', `${at}?utm_source=x`), page('B', at, 330, 120), page('C', at)), [['wd:Q1', at]]);
+  for (const bad of ['https://upload.wikimedia.org.evil.example/wikipedia/en/a.jpg', 'http://upload.wikimedia.org/wikipedia/en/a.jpg', `${at}" onerror="x`, 'https://upload.wikimedia.org/wikipedia/en/a.svg']) assert.deepEqual(read(page('A (film)', bad)), [], bad);
+});
+
+test('every theme can be read', () => {
+  const light = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const contrast = (a: string, b: string) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x! + 0.05) / (y! + 0.05); };
+  assert.equal(new Set(THEMES.map((t) => t.id)).size, 13);
+  for (const t of THEMES) for (const [a, b] of [[t.ink, t.bg], [t.ink, t.card], [t.muted, t.bg], [t.muted, t.card], [t.accent, t.bg], [t.accent, t.card], ['#15120a', t.accent], ['#15120a', t.second]]) {
+    assert.ok(contrast(a!, b!) >= 4.5, `${t.name}: ${a} on ${b} is ${contrast(a!, b!).toFixed(1)}`);
+  }
+});
+
+test('streaming services', () => {
+  const netflix = SERVICES[0]!;
+  const show = (id: number, channel: string, more = {}) => ({ id, name: `S${id}`, webChannel: { name: channel }, ...more });
+  assert.deepEqual(tvmazeOwn([show(1, 'Netflix'), show(2, 'Other'), show(3, 'Netflix', { type: 'Animation' }), { id: 4, name: 'X', network: { name: 'BBC Two' } }], netflix).map((s) => s.id), [1]);
+  assert.equal(tvmazeSchedule([{ airdate: today, show: show(5, 'Netflix', { weight: 1 }) }, { airdate: today, show: show(6, 'Hulu', { weight: 99 }) }], today, netflix).length, 1);
+  assert.deepEqual(showNumbers({ results: { bindings: [{ tvm: { value: '5' } }, { tvm: { value: '5' } }, { tvm: { value: 'x' } }] } }), [5]);
+  assert.match(anilistQuery({ view: 'popular', movie: false, kids: false, page: 1, service: SERVICES.find((s) => s.id === 'crunchyroll') }).query, /licensedBy_in:\["Crunchyroll"\]/);
+  assert.match(wikidataService(netflix, 'popular', today), /wd:Q907311/);
+  assert.deepEqual(servicesFor('movie', false).map((s) => s.id), ['netflix', 'prime', 'apple']);
+  assert.ok(servicesFor('anim', false).some((s) => s.id === 'crunchyroll') && !servicesFor('tv', true).some((s) => s.id === 'crunchyroll'));
+  // links: only to known services, always encrypted
+  assert.deepEqual(watchLink('Crunchyroll', 'http://www.crunchyroll.com/a'), { name: 'Crunchyroll', url: 'https://www.crunchyroll.com/a' });
+  for (const bad of ['https://netflix.com.evil.example/', 'javascript:alert(1)', 'https://evilnetflix.com/', 'https://a@netflix.com/', null]) assert.equal(watchLink('N', bad)!.url, '', String(bad));
+  assert.deepEqual(anilistWatch({ externalLinks: [{ site: 'Netflix', url: 'https://www.netflix.com/title/1', type: 'STREAMING' }, { site: 'Netflix', url: 'https://www.netflix.com/title/2', type: 'STREAMING' }, { site: 'Twitter', url: 'https://x.com', type: 'SOCIAL' }] }), [{ name: 'Netflix', url: 'https://www.netflix.com/title/1' }]);
+  assert.deepEqual(tvmazeWatch({ network: { name: 'BBC One' } }), [{ name: 'BBC One', url: '' }]);
+  assert.deepEqual([region('en-PK'), region('en'), region('ur-Arab-PK')], ['PK', 'US', 'PK']);
 });

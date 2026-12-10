@@ -26,6 +26,6 @@
 - [ ] Privacy policy and terms open in Settings and from the web links
 - [ ] Icon and opening screen show the WatchNext mark
 - [ ] Large text size and a small screen: nothing cut off
-- [ ] Settings → Theme: each of the four themes changes the app and the widgets
+- [ ] Palette button → Themes: each of the 13 themes changes the app and the widgets
 - [ ] Add both widgets; they match the list, count down, open the app when tapped, and show no ads
 - [ ] The banner space shows the "under construction" picture

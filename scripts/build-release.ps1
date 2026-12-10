@@ -6,6 +6,7 @@ if (-not (Test-Path android\key.properties)) { throw 'No android\key.properties 
 $env:JAVA_HOME = "$env:USERPROFILE\.jdks\jbr-21.0.11"
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 function Assert-Ok($what) { if ($LASTEXITCODE) { throw "$what failed" } }
+$env:VITE_WIKI_PICTURES = 'off'   # Wikipedia film posters are for private testing only; the store build uses TMDB
 npm.cmd test; Assert-Ok 'unit tests'
 npm.cmd run build; Assert-Ok 'web build'
 python tests\e2e.py; Assert-Ok 'browser tests'

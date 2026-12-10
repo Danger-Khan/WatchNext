@@ -3,7 +3,7 @@
 
 Run: npm run build, then python tests/live_free.py     Pictures land in tests/out/live_*.png
 """
-import functools, http.server, sys, threading
+import functools, http.server, shutil, subprocess, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -16,7 +16,8 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(ROOT / 'dist')))
+subprocess.run([shutil.which('npx.cmd') or shutil.which('npx'), 'vite', 'build', '--mode', 'test', '--outDir', 'dist-test', '--emptyOutDir'], cwd=ROOT, check=True, capture_output=True)  # no key inside
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(ROOT / 'dist-test')))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 failed = 0
 

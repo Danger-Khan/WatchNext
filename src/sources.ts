@@ -2,6 +2,7 @@
 // Key-free sources: TVmaze (shows), AniList (animation) and Wikidata (movies).
 // Pure functions only: queries and the reading of answers.
 import { type Title, addDays, posterPath } from './core.ts';
+import { type Service, type Watch, watchLink, watchList } from './services.ts';
 
 const day = (s: unknown) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '');
 const str = (s: unknown, max = 200) => (typeof s === 'string' ? s.slice(0, max) : '');
@@ -35,15 +36,22 @@ export function tvmazeShows(rows: unknown, order: 'popular' | 'top'): Title[] {
   return list.slice(0, 60).map(tvmazeShow).filter((t): t is Title => t !== null);
 }
 
-/** Episodes from the schedule, one per well-known show, soonest first. */
-export function tvmazeSchedule(episodes: unknown, today: string): Title[] {
+const channelOf = (show: any): string => str(show?.webChannel?.name || show?.network?.name, 60);
+export const tvmazeWatch = (show: any): Watch[] => watchList([watchLink(channelOf(show), show?.officialSite)]);
+
+/** Shows looked up one by one for a service; the database must agree that the show is the service's own. */
+export const tvmazeOwn = (shows: unknown[], service: Service): Title[] =>
+  shows.filter((s: any) => service.channel.test(str(s?.webChannel?.name)) && !isCartoon(s) && !isAdultShow(s)).map(tvmazeShow).filter((t): t is Title => t !== null);
+
+/** Episodes from the schedule, one per well-known show (or every show of one service), soonest first. */
+export function tvmazeSchedule(episodes: unknown, today: string, service?: Service): Title[] {
   const seen = new Map<string, Title>();
   const rows = (Array.isArray(episodes) ? episodes : [])
     .filter((e: any) => day(e?.airdate) >= today)
     .sort((a: any, b: any) => String(a.airdate).localeCompare(String(b.airdate)));
   for (const e of rows as any[]) {
     const show = e.show ?? e._embedded?.show;
-    if (!show || (show.weight ?? 0) < 80 || isCartoon(show) || isAdultShow(show)) continue;
+    if (!show || (service ? !service.channel.test(str(show.webChannel?.name)) : (show.weight ?? 0) < 80) || isCartoon(show) || isAdultShow(show)) continue;
     const title = tvmazeShow(show);
     if (title && !seen.has(title.key)) {
       seen.set(title.key, { ...title, nextDate: day(e.airdate), nextLabel: `Season ${Number(e.season) || 1}, episode ${Number(e.number) || 1}` });
@@ -56,11 +64,12 @@ export function tvmazeSchedule(episodes: unknown, today: string): Title[] {
 
 const ANI_FIELDS = 'id isAdult title{english romaji} startDate{year month day} coverImage{large} averageScore description(asHtml:false)';
 
-export function anilistQuery(o: { view: 'coming' | 'popular' | 'top'; movie: boolean; kids: boolean; page: number; search?: string }) {
+export function anilistQuery(o: { view: 'coming' | 'popular' | 'top'; movie: boolean; kids: boolean; page: number; search?: string; service?: Service }) {
   const filters = [
     'type:ANIME', 'isAdult:false',
     o.movie ? 'format_in:[MOVIE]' : 'format_in:[TV,ONA,TV_SHORT]',
     o.kids ? 'tag_in:["Kids"]' : '',
+    o.service?.anilist ? `licensedBy_in:[${JSON.stringify(o.service.anilist)}]` : '',
     o.search ? 'search:$search' : '',
     o.search ? 'sort:SEARCH_MATCH' : o.view === 'top' ? 'sort:SCORE_DESC' : 'sort:POPULARITY_DESC',
     !o.search && o.view === 'coming' ? 'status:NOT_YET_RELEASED' : '',
@@ -73,9 +82,12 @@ export function anilistQuery(o: { view: 'coming' | 'popular' | 'top'; movie: boo
 }
 
 export const anilistOne = (id: number) => ({
-  query: `query($id:Int){Media(id:$id,type:ANIME){${ANI_FIELDS} format episodes duration status genres idMal nextAiringEpisode{airingAt episode}}}`,
+  query: `query($id:Int){Media(id:$id,type:ANIME){${ANI_FIELDS} format episodes duration status genres idMal externalLinks{site url type} nextAiringEpisode{airingAt episode}}}`,
   variables: { id },
 });
+
+export const anilistWatch = (raw: any): Watch[] => watchList((Array.isArray(raw?.externalLinks) ? raw.externalLinks : [])
+  .filter((l: any) => l?.type === 'STREAMING').map((l: any) => watchLink(l.site, l.url)).filter((w: Watch | null) => w?.url));
 
 export function anilistTitle(raw: any, movie: boolean): Title | null {
   const name = str(raw?.title?.english || raw?.title?.romaji);
@@ -92,15 +104,16 @@ export function anilistTitle(raw: any, movie: boolean): Title | null {
   };
 }
 
-// ---------- Wikidata (films; no pictures or scores) ----------
+// ---------- Wikidata (films; no scores; pictures come from the film's Wikipedia page) ----------
 
 const QID = /^Q\d+$/;
 
 function filmQuery(where: string, tail: string) {
-  return `SELECT ?f ?fLabel ?fDescription (MIN(?d) AS ?date) (SAMPLE(?i) AS ?imdb) (SAMPLE(?m) AS ?mins) ?n WHERE {
+  return `SELECT ?f ?fLabel ?fDescription (MIN(?d) AS ?date) (SAMPLE(?i) AS ?imdb) (SAMPLE(?m) AS ?mins) (SAMPLE(?w1) AS ?netflix) (SAMPLE(?w2) AS ?prime) (SAMPLE(?w3) AS ?apple) ?n WHERE {
     ${where}
     OPTIONAL { ?f wdt:P345 ?i. } OPTIONAL { ?f wdt:P2047 ?m. }
-    SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+    OPTIONAL { ?f wdt:P1874 ?w1. } OPTIONAL { ?f wdt:P8055 ?w2. } OPTIONAL { ?f wdt:P9586 ?w3. }
+    SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }
   } GROUP BY ?f ?fLabel ?fDescription ?n ${tail}`;
 }
 
@@ -117,15 +130,36 @@ export function wikidataList(view: 'coming' | 'popular', today: string): string 
         FILTER NOT EXISTS { ?f wdt:P577 ?earlier. FILTER(?earlier < "${from}T00:00:00Z"^^xsd:dateTime) }
       } GROUP BY ?f ?n ORDER BY DESC(?n) LIMIT 40 }
     OPTIONAL { ?f wdt:P345 ?imdb. }
-    SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+    SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }
   }`;
 }
+
+/** Films only this service has released, best known first; or those still to come. */
+export function wikidataService(service: Service, view: 'coming' | 'popular', today: string): string {
+  const item = `wd:Q${service.wikidata}`;
+  const when = view === 'coming' ? `>= "${addDays(today, 1)}T00:00:00Z"` : `>= "2015-01-01T00:00:00Z"`;
+  return `SELECT ?f ?fLabel ?fDescription ?date ?imdb ?n WHERE {
+    { SELECT ?f ?n (MIN(?d) AS ?date) WHERE {
+        ?f wdt:P750 ${item}; wdt:P31 wd:Q11424; wdt:P577 ?d; wikibase:sitelinks ?n.
+        FILTER NOT EXISTS { ?f wdt:P750 ?other. FILTER(?other != ${item}) }
+      } GROUP BY ?f ?n HAVING(MIN(?d) ${when}^^xsd:dateTime ${view === 'coming' ? '' : `&& MIN(?d) <= "${today}T23:59:59Z"^^xsd:dateTime`}) ORDER BY DESC(?n) LIMIT 40 }
+    OPTIONAL { ?f wdt:P345 ?imdb. }
+    SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }
+  }`;
+}
+
+/** TVmaze numbers of the service's own shows, best known first. */
+export const wikidataShows = (service: Service) =>
+  `SELECT DISTINCT ?tvm ?n WHERE { ?f wdt:P449 wd:Q${service.wikidata}; wdt:P8600 ?tvm; wikibase:sitelinks ?n. } ORDER BY DESC(?n) LIMIT 90`;
+export const showNumbers = (json: any): number[] =>
+  [...new Set(((json?.results?.bindings ?? []) as any[]).map((r) => Number(r?.tvm?.value)).filter((n) => Number.isInteger(n) && n > 0))];
 
 export function wikidataOne(id: number): string {
   return filmQuery(`BIND(wd:Q${Math.trunc(id)} AS ?f) ?f wikibase:sitelinks ?n. OPTIONAL { ?f wdt:P577 ?d. }`, 'LIMIT 1');
 }
 
-export interface Film { title: Title; imdbId: string; minutes: number }
+export interface Film { title: Title; imdbId: string; minutes: number; watch: Watch[] }
+const code = (v: any) => (/^[\w.]{3,60}$/.test(v?.value ?? '') ? v.value as string : '');
 
 export function wikidataFilms(json: any): Film[] {
   const rows: any[] = Array.isArray(json?.results?.bindings) ? json.results.bindings : [];
@@ -139,6 +173,11 @@ export function wikidataFilms(json: any): Film[] {
       title: { key: `wd:${q}`, kind: 'movie', id: Number(q.slice(1)), name, date: day(r.date?.value), poster: '', overview: str(r.fDescription?.value, 500), genres: [], score: 0 },
       imdbId: /^tt\d+$/.test(imdb) ? imdb : '',
       minutes: Math.round(Number(r.mins?.value)) || 0,
+      watch: watchList([
+        code(r.netflix) ? watchLink('Netflix', `https://www.netflix.com/title/${code(r.netflix)}`) : null,
+        code(r.prime) ? watchLink('Prime Video', `https://www.amazon.com/gp/video/detail/${code(r.prime)}`) : null,
+        code(r.apple) ? watchLink('Apple TV', `https://tv.apple.com/movie/${code(r.apple)}`) : null,
+      ]),
     });
   }
   return out;
@@ -151,4 +190,27 @@ export function wikidataSearch(json: any): Title[] {
   return rows
     .filter((r) => QID.test(r?.id) && FILM.test(r.description ?? '') && !/\b(series|festival|director|producer|score|soundtrack)\b/i.test(r.description) && str(r.label))
     .map((r) => ({ key: `wd:${r.id}`, kind: 'movie' as const, id: Number(r.id.slice(1)), name: str(r.label), date: '', poster: '', overview: str(r.description, 500), genres: [], score: 0 }));
+}
+
+/** Which English Wikipedia page belongs to each film: page name -> film key. */
+export function wikiPages(json: any): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [id, e] of Object.entries<any>(json?.entities ?? {})) {
+    const page = str(e?.sitelinks?.enwiki?.title, 300);
+    if (QID.test(id) && page) out.set(page, `wd:${id}`);
+  }
+  return out;
+}
+
+/** The lead picture of each page: film key -> address. Only upright ones: a wide picture is a logo or a person, not a poster. */
+export function wikiPictures(json: any, pages: Map<string, string>): Map<string, string> {
+  const out = new Map<string, string>();
+  const found: any[] = Array.isArray(json?.query?.pages) ? json.query.pages : [];
+  for (const p of found) {
+    const key = pages.get(p?.title);
+    const t = p?.thumbnail;
+    const address = posterPath(str(t?.source, 900).split('?')[0]);
+    if (key && address && t.height > t.width * 1.15) out.set(key, address);
+  }
+  return out;
 }
