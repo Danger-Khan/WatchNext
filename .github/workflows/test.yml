@@ -1,0 +1,32 @@
+# Author::ImaadUllahKhanYameen
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - run: pip install playwright pillow
+      - run: python -m playwright install --with-deps chromium webkit
+      - name: Unit and widget tests
+        run: npm test
+      - name: Android app screens in a browser
+        run: npm run test:app
+      - name: Web version in Chromium and WebKit
+        run: npm run test:web
