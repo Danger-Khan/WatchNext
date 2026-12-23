@@ -20,7 +20,7 @@ A movie, TV and animation tracker for Android and the web. It shows what is comi
 
 | My list | Coming soon | A title | Animation & Kids |
 | --- | --- | --- | --- |
-| ![My list in the Neon Grid theme](docs/images/my-list.webp) | ![Coming soon in the Forest Quest theme](docs/images/coming-soon.webp) | ![A title page in the Galaxy theme](docs/images/title.webp) | ![Animation and Kids in the Lava Arcade theme](docs/images/kids.webp) |
+| <img src="docs/images/my-list.webp" alt="My list in the Neon Grid theme" width="200"> | <img src="docs/images/coming-soon.webp" alt="Coming soon in the Forest Quest theme" width="200"> | <img src="docs/images/title.webp" alt="A title page in the Galaxy theme" width="200"> | <img src="docs/images/kids.webp" alt="Animation and Kids in the Lava Arcade theme" width="200"> |
 
 The titles and posters in these pictures are made up.
 
